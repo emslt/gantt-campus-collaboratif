@@ -1,0 +1,8 @@
+Project Campus 1.7.11 — Conditions d’utilisation
+Conception pédagogique : Émilie Sulmont • 2026
+
+L’utilisation de Project Campus est autorisée gratuitement à des fins personnelles ou pédagogiques non commerciales. Le partage du lien vers le site est autorisé. Les utilisateurs peuvent créer, modifier et exporter leurs propres projets et documents.
+
+Toute exploitation commerciale, modification, adaptation, redistribution du logiciel ou intégration à un autre produit requiert l’autorisation écrite préalable du titulaire des droits. La correction des erreurs du logiciel est réservée au titulaire des droits dans les limites prévues par la loi. Les droits impératifs prévus par la loi et les autorisations propres à la plateforme d’hébergement restent applicables.
+
+Ces conditions concernent le logiciel Project Campus. Le composant fflate.js conserve sa licence MIT reproduite dans fflate-LICENSE.txt.

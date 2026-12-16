@@ -1,0 +1,603 @@
+{
+  "schemaVersion": 2,
+  "name": "Festival étudiant ESIX — démonstration complète",
+  "start": "2026-11-16",
+  "week": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "holidays": [],
+  "france": true,
+  "hours": 7,
+  "nextId": 15,
+  "resources": [
+    {
+      "id": 1,
+      "name": "Camille",
+      "role": "Coordination",
+      "cost": 35,
+      "capacity": 100
+    },
+    {
+      "id": 2,
+      "name": "Alex",
+      "role": "Communication",
+      "cost": 25,
+      "capacity": 100
+    },
+    {
+      "id": 3,
+      "name": "Sam",
+      "role": "Logistique",
+      "cost": 30,
+      "capacity": 100
+    }
+  ],
+  "tasks": [
+    {
+      "id": 1,
+      "name": "Cadrage",
+      "level": 0,
+      "start": "2026-11-16",
+      "duration": 1,
+      "deps": "",
+      "milestone": false,
+      "mode": "auto",
+      "assignments": []
+    },
+    {
+      "id": 2,
+      "name": "Définir les objectifs",
+      "level": 1,
+      "start": "2026-11-16",
+      "duration": 2,
+      "deps": "",
+      "milestone": false,
+      "mode": "auto",
+      "assignments": [
+        {
+          "id": 1,
+          "rate": 50
+        }
+      ],
+      "actual": {
+        "start": "2026-11-16",
+        "end": "2026-11-17",
+        "progress": 100,
+        "status": "done",
+        "hours": 8,
+        "cost": 280.0,
+        "byResource": [
+          {
+            "id": 1,
+            "hours": 8.0,
+            "rate": 35
+          }
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "name": "Rédiger la charte",
+      "level": 1,
+      "start": "2026-11-18",
+      "duration": 3,
+      "deps": "2FD",
+      "milestone": false,
+      "mode": "auto",
+      "assignments": [
+        {
+          "id": 1,
+          "rate": 50
+        },
+        {
+          "id": 2,
+          "rate": 25
+        }
+      ],
+      "actual": {
+        "start": "2026-11-18",
+        "end": "2026-11-20",
+        "progress": 100,
+        "status": "done",
+        "hours": 17,
+        "cost": 538.3,
+        "byResource": [
+          {
+            "id": 1,
+            "hours": 11.33,
+            "rate": 35
+          },
+          {
+            "id": 2,
+            "hours": 5.67,
+            "rate": 25
+          }
+        ]
+      },
+      "notes": "Charte validée par la direction."
+    },
+    {
+      "id": 4,
+      "name": "Charte validée",
+      "level": 1,
+      "start": "2026-11-23",
+      "duration": 1,
+      "deps": "3FD",
+      "milestone": true,
+      "mode": "auto",
+      "assignments": []
+    },
+    {
+      "id": 5,
+      "name": "Préparation",
+      "level": 0,
+      "start": "2026-11-23",
+      "duration": 1,
+      "deps": "",
+      "milestone": false,
+      "mode": "auto",
+      "assignments": []
+    },
+    {
+      "id": 6,
+      "name": "Réserver les salles",
+      "level": 1,
+      "start": "2026-11-23",
+      "duration": 3,
+      "deps": "4FD",
+      "milestone": false,
+      "mode": "auto",
+      "assignments": [
+        {
+          "id": 3,
+          "rate": 50
+        }
+      ],
+      "actual": {
+        "start": "2026-11-23",
+        "end": "2026-11-26",
+        "progress": 100,
+        "status": "done",
+        "hours": 12,
+        "cost": 360.0,
+        "byResource": [
+          {
+            "id": 3,
+            "hours": 12.0,
+            "rate": 30
+          }
+        ]
+      }
+    },
+    {
+      "id": 7,
+      "name": "Préparer la communication",
+      "level": 1,
+      "start": "2026-11-27",
+      "duration": 10,
+      "deps": "6FD",
+      "milestone": false,
+      "mode": "auto",
+      "assignments": [
+        {
+          "id": 2,
+          "rate": 75
+        }
+      ],
+      "actual": {
+        "start": "2026-11-27",
+        "end": "",
+        "progress": 80,
+        "status": "doing",
+        "hours": 40,
+        "cost": 1000.0,
+        "byResource": [
+          {
+            "id": 2,
+            "hours": 40.0,
+            "rate": 25
+          }
+        ]
+      },
+      "notes": "Affiches diffusées ; dernière relance prévue le 14 décembre."
+    },
+    {
+      "id": 8,
+      "name": "Organiser la logistique",
+      "level": 1,
+      "start": "2026-12-07",
+      "duration": 6,
+      "deps": "6FD",
+      "milestone": false,
+      "mode": "auto",
+      "assignments": [
+        {
+          "id": 3,
+          "rate": 75
+        },
+        {
+          "id": 1,
+          "rate": 25
+        }
+      ],
+      "actual": {
+        "start": "2026-12-07",
+        "end": "",
+        "progress": 60,
+        "status": "doing",
+        "hours": 25,
+        "cost": 781.25,
+        "byResource": [
+          {
+            "id": 3,
+            "hours": 18.75,
+            "rate": 30
+          },
+          {
+            "id": 1,
+            "hours": 6.25,
+            "rate": 35
+          }
+        ]
+      },
+      "notes": "Confirmer la livraison de la décoration."
+    },
+    {
+      "id": 13,
+      "name": "Identifier un fournisseur alternatif",
+      "level": 1,
+      "start": "2026-12-09",
+      "duration": 3,
+      "deps": "6FD",
+      "milestone": false,
+      "mode": "auto",
+      "assignments": [
+        {
+          "id": 3,
+          "rate": 25
+        }
+      ],
+      "actual": {
+        "start": "2026-12-09",
+        "end": "",
+        "progress": 30,
+        "status": "blocked",
+        "hours": 2,
+        "cost": 60.0,
+        "byResource": [
+          {
+            "id": 3,
+            "hours": 2.0,
+            "rate": 30
+          }
+        ]
+      },
+      "notes": "En attente du devis de secours."
+    },
+    {
+      "id": 14,
+      "name": "Relancer les inscriptions",
+      "level": 1,
+      "start": "2026-12-14",
+      "duration": 2,
+      "deps": "7FD",
+      "milestone": false,
+      "mode": "auto",
+      "assignments": [
+        {
+          "id": 2,
+          "rate": 50
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "name": "Festival",
+      "level": 0,
+      "start": "2026-12-17",
+      "duration": 1,
+      "deps": "8FD,14FD",
+      "milestone": true,
+      "mode": "auto",
+      "assignments": []
+    },
+    {
+      "id": 10,
+      "name": "Bilan",
+      "level": 0,
+      "start": "2026-12-18",
+      "duration": 1,
+      "deps": "",
+      "milestone": false,
+      "mode": "auto",
+      "assignments": []
+    },
+    {
+      "id": 11,
+      "name": "Recueillir les retours",
+      "level": 1,
+      "start": "2026-12-18",
+      "duration": 2,
+      "deps": "9FD",
+      "milestone": false,
+      "mode": "auto",
+      "assignments": [
+        {
+          "id": 2,
+          "rate": 50
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "name": "Rédiger le bilan",
+      "level": 1,
+      "start": "2026-12-22",
+      "duration": 2,
+      "deps": "11FD",
+      "milestone": false,
+      "mode": "auto",
+      "assignments": [
+        {
+          "id": 1,
+          "rate": 50
+        }
+      ]
+    }
+  ],
+  "expenses": [
+    {
+      "name": "Location sonorisation",
+      "category": "Location",
+      "task": 8,
+      "quantity": 1,
+      "unitPrice": 400,
+      "amount": 400,
+      "committed": 400,
+      "actual": 0,
+      "paid": 0,
+      "purchaseState": "Commandé",
+      "needed": "2026-12-17",
+      "delivery": "2026-12-16",
+      "owner": 3,
+      "supplier": "Prestataire A (fictif)"
+    },
+    {
+      "name": "Impression affiches",
+      "category": "Communication",
+      "task": 7,
+      "quantity": 100,
+      "unitPrice": 2,
+      "amount": 200,
+      "committed": 180,
+      "actual": 180,
+      "paid": 180,
+      "purchaseState": "Reçu",
+      "needed": "2026-12-04",
+      "delivery": "2026-12-03",
+      "owner": 2,
+      "supplier": "Imprimeur B (fictif)"
+    },
+    {
+      "name": "Décoration",
+      "category": "Matériel",
+      "task": 8,
+      "quantity": 1,
+      "unitPrice": 250,
+      "amount": 250,
+      "committed": 250,
+      "actual": 0,
+      "paid": 0,
+      "purchaseState": "Commandé",
+      "needed": "2026-12-16",
+      "delivery": "2026-12-18",
+      "owner": 3,
+      "supplier": "Fournisseur C (fictif)"
+    },
+    {
+      "name": "Restauration",
+      "category": "Prestation",
+      "task": 8,
+      "quantity": 100,
+      "unitPrice": 3.5,
+      "amount": 350.0,
+      "committed": 0,
+      "actual": 0,
+      "paid": 0,
+      "purchaseState": "À commander",
+      "needed": "2026-12-17",
+      "delivery": "",
+      "owner": 1,
+      "supplier": ""
+    }
+  ],
+  "charter": {
+    "context": "Organiser un festival étudiant fédérateur le 17 décembre 2026 sur le campus. Exemple fictif de projet en cours au 11 décembre.",
+    "stakes": "Renforcer les liens entre promotions et favoriser la participation associative.",
+    "objectives": "Accueillir au moins 100 étudiants, obtenir 80 % de satisfaction et respecter un budget de dépenses de 1 200 €.",
+    "scope": "Réservation de la salle, animations, communication, accueil et bilan.",
+    "deliverables": "Charte validée, programme, affiches, festival, bilan et enquête de satisfaction.",
+    "stakeholders": "Direction de l’école — validation de la charte et du budget.\nAssociations — animation et bénévolat.\nFournisseurs — livraison des commandes.",
+    "constraints": "Festival le 17 décembre ; plafond de dépenses de 1 200 € hors valorisation du travail ; respect des règles de sécurité.",
+    "assumptions": "Salle mise à disposition par le campus ; participation bénévole des associations.",
+    "sponsor": "Direction de l’école",
+    "authors": "Camille, Alex et Sam",
+    "product": "Un festival sur le campus le 17 décembre 2026 avec des animations associatives, un accueil des participants et un programme diffusé aux étudiants.",
+    "pending": "Confirmer la décoration disponible et adapter la répartition des bénévoles au nombre d’inscrits.",
+    "budget": "1 200 € de dépenses maximum, hors valorisation du travail de l’équipe.",
+    "team": "Camille — coordination\nAlex — communication\nSam — logistique",
+    "users": "Étudiants de toutes les promotions du campus.",
+    "milestones": "23 novembre 2026 — validation de la charte\n17 décembre 2026 — tenue du festival",
+    "excluded": "Hébergement et transport des participants.",
+    "criteria": "Au moins 100 étudiants présents — compter les entrées sans doublons.\nAu moins 80 % de satisfaction — calculer la part des réponses « satisfait » ou « très satisfait » parmi les réponses à l’enquête.\nDépenses hors travail ≤ 1 200 € — rapprocher les factures du budget final."
+  },
+  "risks": [
+    {
+      "id": 1,
+      "name": "Retard de livraison de la décoration",
+      "factors": "Le fournisseur annonce une livraison le 18 décembre, après le festival. Une solution alternative est nécessaire.",
+      "owner": 3,
+      "state": "Sous surveillance",
+      "prob": 3,
+      "grav": 4,
+      "initial": {
+        "prob": 3,
+        "grav": 4
+      },
+      "strategy": "Réduire",
+      "response": "Trouver un fournisseur local ; à défaut utiliser la décoration disponible sur le campus.",
+      "actions": [
+        {
+          "name": "Identifier un fournisseur alternatif",
+          "task": 13,
+          "status": "todo"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Salle indisponible",
+      "factors": "La salle était très sollicitée. La confirmation écrite réduit désormais la probabilité.",
+      "owner": 3,
+      "state": "Maîtrisé",
+      "prob": 1,
+      "grav": 4,
+      "initial": {
+        "prob": 3,
+        "grav": 4
+      },
+      "strategy": "Réduire",
+      "response": "Obtenir une confirmation écrite.",
+      "review": "Réservation confirmée.",
+      "reviews": [
+        {
+          "date": "2026-11-26",
+          "prob": 1,
+          "grav": 4,
+          "review": "Réservation confirmée."
+        }
+      ],
+      "actions": [
+        {
+          "name": "Réserver les salles",
+          "task": 6,
+          "status": "todo"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Participation insuffisante",
+      "factors": "Seulement 65 inscriptions au 11 décembre pour un objectif de 100 participants.",
+      "owner": 2,
+      "state": "Sous surveillance",
+      "prob": 3,
+      "grav": 3,
+      "initial": {
+        "prob": 3,
+        "grav": 3
+      },
+      "strategy": "Réduire",
+      "response": "Relancer les promotions et associations.",
+      "actions": [
+        {
+          "name": "Relancer les inscriptions",
+          "task": 14,
+          "status": "todo"
+        }
+      ]
+    }
+  ],
+  "meetings": [
+    {
+      "id": 1,
+      "name": "Cadrage",
+      "date": "2026-11-16",
+      "time": "14:00",
+      "end": "15:00",
+      "state": "Réalisée",
+      "people": [
+        1,
+        2,
+        3
+      ],
+      "guests": "",
+      "goal": "Définir le projet",
+      "agenda": "Objectifs\nBudget\nResponsabilités",
+      "minutes": "Accord sur le format et les moyens.",
+      "decisions": [
+        "Fixer le plafond de dépenses à 1 200 €",
+        "Organiser le festival le 17 décembre"
+      ],
+      "actions": [
+        {
+          "name": "Rédiger la charte",
+          "owner": 1,
+          "due": "2026-11-20",
+          "task": 3
+        }
+      ],
+      "links": ""
+    },
+    {
+      "id": 2,
+      "name": "Suivi opérationnel",
+      "date": "2026-12-11",
+      "time": "14:00",
+      "end": "15:00",
+      "state": "Réalisée",
+      "people": [
+        1,
+        2,
+        3
+      ],
+      "guests": "",
+      "goal": "Traiter les difficultés",
+      "agenda": "Inscriptions\nLivraison\nBudget",
+      "minutes": "65 inscriptions. Livraison de décoration annoncée après le festival.",
+      "decisions": [
+        "Chercher un fournisseur de secours",
+        "Relancer les inscriptions"
+      ],
+      "actions": [
+        {
+          "name": "Identifier un fournisseur alternatif",
+          "owner": 3,
+          "due": "2026-12-14",
+          "task": 13
+        },
+        {
+          "name": "Relancer les inscriptions",
+          "owner": 2,
+          "due": "2026-12-15",
+          "task": 14
+        }
+      ],
+      "links": ""
+    },
+    {
+      "id": 3,
+      "name": "Dernière coordination",
+      "date": "2026-12-16",
+      "time": "14:00",
+      "end": "15:00",
+      "state": "Prévue",
+      "people": [
+        1,
+        2,
+        3
+      ],
+      "guests": "",
+      "goal": "Valider la préparation",
+      "agenda": "Vérifier la logistique\nConfirmer les achats\nRépartir les rôles",
+      "minutes": "",
+      "decisions": [],
+      "actions": [],
+      "links": ""
+    }
+  ]
+}

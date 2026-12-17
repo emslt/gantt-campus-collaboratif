@@ -1,4 +1,4 @@
-/* Project Campus 1.8.4 — transport compatible Maia Relay 0.4. */
+/* Project Campus 1.8.5 — transport compatible Maia Relay 0.4. */
 (function(){
 'use strict';
 const $=id=>document.getElementById(id), E=new TextEncoder(), D=new TextDecoder();
@@ -8,24 +8,28 @@ let active=false,suspended=false,host=false,ready=false,joined=false,initialized
 let ws,key,room,secret,actor,relay,app,base,view,hostId=null,rev=0,pending=[],rejected=[],undo=[],redo=[],seen=new Map();
 let epoch=0,timer,queue=Promise.resolve(),seq=0,acks=new Map(),lastHost=0,lastProposal=0,handle=null,saving=false,needsRefresh=false,saveError='',networkError='',lastSaved=0;
 function notify(s){networkError=s;ui();}
+const roleName=isHost=>isHost?'Responsable du projet':'Collaborateur';
+const countLabel=(n,singular,plural)=>n+' '+(n===1?singular:plural);
 function ui(){
-  let state=!active?'Non partagé':suspended?'Hors connexion — session conservée':!joined?'Connexion au relais…':!ready?'En attente de l’hôte':(pending.length||needsRefresh)?'Synchronisation en cours':rejected.length?'Conflits à résoudre':'Synchronisé';
+  let state=!active?'Mode individuel':suspended?'Travail hors connexion':!joined?'Connexion en cours…':!ready?'En attente du responsable':(pending.length||needsRefresh)?'Synchronisation en cours':rejected.length?'Modifications à comparer':'Synchronisé';
+  $('mcPanel').className=active?(suspended?'mc-offline':!joined||!ready||pending.length||needsRefresh?'mc-waiting':rejected.length?'mc-review':'mc-online'):'mc-solo';
   $('mcStatus').textContent=state;
-  $('mcRole').textContent=active?(host?'Hôte':'Participant'):'';
-  $('mcCount').textContent=active?[pending.length?pending.length+' modification(s) en attente':'',rejected.length?rejected.length+' conflit(s) à résoudre':''].filter(Boolean).join(' · '):'';
+  $('mcRole').textContent=active?roleName(host):'';
+  $('mcCount').textContent=active?[pending.length?countLabel(pending.length,'modification en attente','modifications en attente'):'',rejected.length?countLabel(rejected.length,'conflit à résoudre','conflits à résoudre'):''].filter(Boolean).join(' · '):'';
   $('mcMessage').textContent=[saveError,networkError].filter(Boolean).join(' · ');
-  $('mcSaved').textContent=active?(saveError?'Brouillon local : erreur':lastSaved?'Brouillon local enregistré à '+new Date(lastSaved).toLocaleTimeString('fr-FR'):'Brouillon local'):'';
+  $('mcSaved').textContent=active?(saveError?'Sauvegarde locale : erreur':lastSaved?'Enregistré sur cet appareil à '+new Date(lastSaved).toLocaleTimeString('fr-FR'):'Sauvegarde sur cet appareil'):'';
   $('mcUndo').disabled=!active||!undo.length||!!pending.length;
   $('mcRedo').disabled=!active||!redo.length||!!pending.length;
   for(const id of ['mcStart','mcRelaySettings'])$(id).hidden=active;
   $('mcRecover').hidden=active||!localSessions().length;
   for(const id of ['mcCopy','mcMail','mcInviteLabel'])$(id).hidden=!active||!host;
-  for(const id of ['mcUndo','mcRedo','mcExtra','mcRole'])$(id).hidden=!active;
+  for(const id of ['mcUndo','mcRedo','mcExtra','mcRole','mcHistory'])$(id).hidden=!active;
   $('mcResume').hidden=!active||!suspended;
   $('mcSuspend').hidden=!active||suspended;
   $('mcResolve').hidden=!active||!rejected.length;
   $('mcExport').hidden=!active||(!pending.length&&!rejected.length);
-  $('mcFile').textContent=handle?'Fichier auto : activé':'Enregistrer aussi dans un fichier…';
+  $('mcFile').textContent=handle?'Changer le fichier de sauvegarde…':'Activer la sauvegarde automatique dans un fichier…';
+  if(!handle)$('mcFileNote').textContent='';
   document.body.classList.toggle('mc-active',active);document.body.classList.toggle('mc-host',active&&host);
 }
 function session(){return {secret,relay,actor,host,base,rev,pending,rejected,seen:[...seen],hostId,initialized,undo,redo,suspended,savedAt:lastSaved};}
@@ -113,15 +117,15 @@ async function receive(m){
   }
   if(m.type==='host-online'){void transmit({type:'hello'});return;}
   if(m.type==='snapshot'&&m.to===actor){
-    if(hostId&&hostId!==m.actor){notify('Hôte différent : ouvrez la sauvegarde originale de l’hôte.');return;}
+    if(hostId&&hostId!==m.actor){notify('Responsable différent : ouvrez la sauvegarde originale du responsable.');return;}
     if(!Number.isInteger(m.rev)||m.rev<rev||(initialized&&m.rev===rev&&!S.eq(check(m.project),base))){
-      ready=false;notify('Sauvegarde de l’hôte plus ancienne ou différente. Demandez-lui de rouvrir sa sauvegarde la plus récente.');return;
+      ready=false;notify('Le responsable a ouvert une sauvegarde plus ancienne ou différente. Demandez-lui de reprendre son fichier le plus récent.');return;
     }
     const changed=!initialized||hostId!==m.actor||m.rev!==rev;
     hostId=m.actor;lastHost=Date.now();networkError='';base=check(m.project);rev=m.rev;ready=true;initialized=true;if(changed)rebuild();else ui();drain();
   }else if(m.type==='result'&&m.actor===hostId){
     if(!ready||!Number.isInteger(m.rev))return;
-    if(m.rev===rev&&!S.eq(check(m.project),base)){ready=false;notify('Versions incompatibles. Demandez à l’hôte de reprendre sa dernière sauvegarde.');return;}
+    if(m.rev===rev&&!S.eq(check(m.project),base)){ready=false;notify('Versions incompatibles. Demandez au responsable de reprendre sa dernière sauvegarde.');return;}
     lastHost=Date.now();
     if(m.rev>rev){base=check(m.project);rev=m.rev;}
     if(m.to===actor)finish({id:m.id},m.ok,m.reason);
@@ -166,11 +170,11 @@ function localSessions(){
   return entries.sort((a,b)=>(b.savedAt||0)-(a.savedAt||0));
 }
 function recoverDialog(){
-  const d=element('dialog',undefined,'mc-dialog');d.append(element('h2','Reprendre un brouillon collaboratif'),element('p','Choisissez la session et le rôle utilisés sur ce navigateur. La connexion restera suspendue jusqu’à votre demande.'));
+  const d=element('dialog',undefined,'mc-dialog');d.append(element('h2','Récupérer mon travail'),element('p','Choisissez le travail enregistré sur cet appareil. Vous pourrez ensuite reprendre le travail collectif.'));
   for(const r of localSessions()){
     const item=element('article',undefined,'mc-conflict-card');
-    item.append(element('h3',r.base.name+' — '+(r.host?'Hôte':'Participant')),element('p',(r.savedAt?new Date(r.savedAt).toLocaleString('fr-FR'):'Date inconnue')+' · '+(r.pending?.length||0)+' en attente · '+(r.rejected?.length||0)+' conflit(s)'));
-    const b=element('button','Ouvrir cette session','primary');b.onclick=async()=>{d.close();try{await start(r.secret,r);}catch(e){notify(e.message);}};item.append(b);d.append(item);
+    item.append(element('h3',r.base.name+' — '+roleName(r.host)),element('p',(r.savedAt?new Date(r.savedAt).toLocaleString('fr-FR'):'Date inconnue')+' · '+(r.pending?.length||0)+' en attente · '+(r.rejected?.length||0)+' conflit(s)'));
+    const b=element('button','Récupérer ce travail','primary');b.onclick=async()=>{d.close();try{await start(r.secret,r);}catch(e){notify(e.message);}};item.append(b);d.append(item);
   }
   const close=element('button','Annuler');close.onclick=()=>d.close();d.append(close);d.onclose=()=>d.remove();document.body.append(d);d.showModal();
 }
@@ -248,58 +252,119 @@ function label(c){
   }
   return labels[c.key]||c.key;
 }
-function format(s){
+function format(s,c){
   if(!s)return 'Élément supprimé';
   if(!s.present)return 'Non renseigné';
   const v=s.value;
   if(v===null||v==='')return '—';
   if(typeof v==='boolean')return v?'Oui':'Non';
-  if(typeof v!=='object')return String(v);
-  if(Array.isArray(v)&&v.every(x=>x&&typeof x==='object'&&'name'in x))return v.map(x=>'• '+x.name+(x.duration!==undefined?' ('+x.duration+' j)':'')).join('\n')||'Aucun élément';
-  if(Array.isArray(v))return v.map(x=>typeof x==='object'?Object.entries(x).map(([k,a])=>(labels[k]||k)+' : '+String(a)).join(' · '):String(x)).join('\n')||'Aucun élément';
+  if(typeof v!=='object'){
+    if(typeof v==='number'&&c?.field==='duration')return v+' j';
+    if(typeof v==='number'&&c?.key==='hours'&&c.id===undefined)return v+' h';
+    return String(v);
+  }
+  if(Array.isArray(v))return v.map((x,i)=>typeof x==='object'&&x!==null?'— '+(x.name||'Élément '+(i+1))+' —\n'+format({present:true,value:x}):String(x)).join('\n\n')||'Aucun élément';
   return Object.entries(v).map(([k,a])=>(labels[k]||k)+' : '+(typeof a==='object'?format({present:true,value:a}):String(a))).join('\n');
 }
 function element(tag,t,cls){const e=document.createElement(tag);if(t!==undefined)e.textContent=t;if(cls)e.className=cls;return e;}
+// Le choix libre est réservé aux champs dont le type et les limites sont connus.
+function customSpec(c,shared){
+  if(!shared)return null;
+  const key=c.id===undefined?c.key:c.field;
+  if(c.id!==undefined&&c.key!=='tasks')return null;
+  if(key==='name')return {type:'text',placeholder:'Saisir un intitulé',read:v=>{
+    if(typeof v!=='string'||!v.trim())throw Error('Saisissez un intitulé.');
+    return v.trim();
+  }};
+  if(key==='start')return {type:'date',read:v=>{
+    if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))throw Error('Saisissez une date valide.');
+    const d=new Date(v+'T00:00:00Z');
+    if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==v)throw Error('Saisissez une date valide.');
+    return v;
+  }};
+  if(c.id!==undefined&&key==='duration')return {type:'number',min:1,max:1000,step:1,read:v=>{
+    const n=Number(v);
+    if(v===null||String(v).trim()===''||!Number.isInteger(n)||n<1||n>1000)throw Error('La durée doit être un nombre entier de 1 à 1 000 jours.');
+    return n;
+  }};
+  if(c.id===undefined&&key==='hours')return {type:'number',min:.5,max:24,step:'any',read:v=>{
+    const n=Number(v);
+    if(v===null||String(v).trim()===''||!Number.isFinite(n)||n<.5||n>24)throw Error('La durée journalière doit être comprise entre 0,5 et 24 heures.');
+    return n;
+  }};
+  return null;
+}
 function resolveDialog(){
-  const d=element('dialog',undefined,'mc-dialog');d.id='mcResolution';
-  d.append(element('h2','Résoudre les conflits'),element('p','Comparez les valeurs et choisissez, pour chaque modification, ce qui doit être conservé. Les autres champs ne sont pas écrasés.'));
+  const d=element('dialog',undefined,'mc-dialog mc-resolution');d.id='mcResolution';
+  d.append(element('h2','Comparer les modifications'),element('p','Plusieurs modifications ne peuvent pas être réunies automatiquement. Pour chaque champ, choisissez la valeur à retenir dans le projet commun.'));
+  if(pending.length)d.append(element('p','Attendez la fin de la synchronisation pour appliquer vos choix.','mc-error'));
   for(const tx of rejected){
-    const box=element('article',undefined,'mc-conflict-card'),form=element('form');form.append(element('h3',tx.reason||'Modification refusée'));
+    const box=element('article',undefined,'mc-conflict-card'),form=element('form');
+    if(tx.reason&&!tx.reason.startsWith('Conflit :'))form.append(element('p','Modification non intégrée : '+tx.reason,'mc-error'));
     const records=tx.changes.map((c,i)=>{
-      const shared=S.current(base,c),row=element('div',undefined,'mc-comparison');row.append(element('h4',label(c)));
+      const shared=S.current(base,c),row=element('fieldset',undefined,'mc-comparison');
+      row.append(element('legend',label(c)));
       const grid=element('div',undefined,'mc-values');
-      for(const [title,val] of [['Avant votre modification',c.before],['Valeur partagée',shared],['Votre proposition',c.after]]){
-        const cell=element('div');cell.append(element('small',title),element('pre',format(val)));grid.append(cell);
-      }
-      row.append(grid);
-      if(c.field===undefined&&c.key==='tasks')row.append(element('p','Attention : ce choix concerne la structure complète du planning ou de la tâche. Vérifiez la liste avant de remplacer.'));
-      const choose=element('div',undefined,'mc-choices');
-      for(const [value,title] of [['shared','Conserver la valeur partagée'],['mine','Appliquer ma proposition']]){
-        const l=element('label'),r=element('input');r.type='radio';r.name='choice'+i;r.value=value;r.required=true;
-        r.disabled=value==='mine'&&!shared;
+      const spec=customSpec(c,shared);
+      let customInput=null,customRadio=null;
+      function updateCustom(){if(customInput){customInput.disabled=!customRadio.checked;customInput.required=customRadio.checked;}}
+      const options=[
+        ['initial','Valeur initiale','Avant votre modification',c.before],
+        ['shared',!shared||S.eq(shared,c.before)?'Valeur partagée':'Modification de l’équipe','Actuellement dans le projet partagé',shared],
+        ['mine','Ma modification','Votre proposition',c.after]
+      ];
+      for(const [value,title,description,val] of options){
+        const l=element('label',undefined,'mc-choice mc-choice-'+value),r=element('input');r.type='radio';r.name='choice'+i;r.value=value;r.required=true;
+        r.disabled=value!=='shared'&&!shared;
         if(shared&&S.eq(shared,c.before))r.checked=value==='mine';
         else if(shared&&S.eq(shared,c.after))r.checked=value==='shared';
         else if(!shared)r.checked=value==='shared';
-        l.append(r,document.createTextNode(title));choose.append(l);
+        r.onchange=updateCustom;
+        const content=element('div',undefined,'mc-choice-content');
+        content.append(element('strong',title),element('small',description),element('pre',format(val,c)));
+        l.append(r,content);grid.append(l);
       }
-      row.append(choose);form.append(row);return {c,shared,i};
+      row.append(grid);
+      if(!shared)row.append(element('p','Cette tâche n’existe plus dans le projet partagé. La conserver supprimée est le seul choix disponible ici.','mc-structure-warning'));
+      if(c.field===undefined&&c.key==='tasks')row.append(element('p','Ce choix concerne la structure complète du planning ou de la tâche : appliquer une autre version peut remplacer plusieurs modifications de l’équipe. Vérifiez les valeurs avant de valider.','mc-structure-warning'));
+      else if(c.field===undefined&&[c.before,shared,c.after].some(v=>v?.present&&v.value!==null&&typeof v.value==='object'))row.append(element('p','Ce choix concerne l’ensemble de cette rubrique, et non un seul champ.','mc-structure-warning'));
+      if(spec){
+        const custom=element('div',undefined,'mc-custom'),l=element('label',undefined,'mc-custom-choice');
+        customRadio=element('input');customRadio.type='radio';customRadio.name='choice'+i;customRadio.value='custom';customRadio.required=true;customRadio.onchange=updateCustom;
+        l.append(customRadio,document.createTextNode('Saisir une nouvelle valeur'));
+        const field=element('label',undefined,'mc-custom-field');
+        field.append(element('span','Nouvelle valeur'));
+        customInput=element('input');customInput.name='custom'+i;customInput.type=spec.type;customInput.disabled=true;
+        for(const k of ['min','max','step','placeholder'])if(spec[k]!==undefined)customInput[k]=spec[k];
+        field.append(customInput);custom.append(l,field);row.append(custom);
+      }
+      form.append(row);return {c,shared,i,spec};
     });
-    const b=element('button','Valider les choix','primary');b.type='submit';b.disabled=pending.length>0;
-    form.append(b);form.onsubmit=e=>{
-      e.preventDefault();
-      if(pending.length){notify('Attendez la fin des modifications en attente.');d.close();return;}
-      if(records.some(r=>!S.eq(S.current(base,r.c),r.shared))){d.close();notify('Les valeurs partagées ont changé. Vérifiez de nouveau le conflit.');resolveDialog();return;}
+    const actions=element('div',undefined,'mc-form-actions'),b=element('button','Appliquer mes choix','primary');
+    b.type='submit';b.disabled=pending.length>0;
+    const errBox=element('p','','mc-error');errBox.setAttribute('role','alert');actions.append(b,errBox);form.append(actions);
+    form.onsubmit=e=>{
+      e.preventDefault();errBox.textContent='';
+      if(pending.length){errBox.textContent='Attendez la fin des modifications en attente.';return;}
+      if(records.some(r=>!S.eq(S.current(base,r.c),r.shared))){d.close();notify('Les valeurs partagées ont changé. Vérifiez de nouveau vos choix.');resolveDialog();return;}
       const fd=new FormData(form),changes=[];
-      for(const {c,shared,i} of records)if(fd.get('choice'+i)==='mine'&&shared&&!S.eq(shared,c.after))changes.push({...c,before:shared});
       try{
+        for(const {c,shared,i,spec} of records){
+          const choice=fd.get('choice'+i);
+          if(choice==='shared')continue;
+          if(!shared||!['initial','mine','custom'].includes(choice))throw Error('Choisissez une valeur pour chaque modification.');
+          const after=choice==='initial'?c.before:choice==='mine'?c.after:spec?{present:true,value:spec.read(fd.get('custom'+i))}:null;
+          if(!after)throw Error('Cette valeur ne peut pas être modifiée librement.');
+          if(!S.eq(shared,after))changes.push({...c,before:shared,after});
+        }
         if(changes.length){const q=S.apply(base,changes,check);pending.push({id:crypto.randomUUID(),actor,kind:'resolution',resolves:tx.id,changes});show(q,true);}
         else rejected=rejected.filter(t=>t.id!==tx.id);
         persist();ui();d.close();drain();
-      }catch(err){const msg=element('p','Choix impossible : '+err.message,'mc-error');form.append(msg);}
+      }catch(err){errBox.textContent='Choix impossible : '+err.message;}
     };
     box.append(form);d.append(box);
   }
-  const close=element('button','Résoudre plus tard');close.onclick=()=>d.close();d.append(close);d.onclose=()=>d.remove();document.body.append(d);d.showModal();
+  const close=element('button','Décider plus tard');close.onclick=()=>d.close();d.append(close);d.onclose=()=>d.remove();document.body.append(d);d.showModal();
 }
 async function replaceAllowed(){
   if(!active)return true;
@@ -312,7 +377,42 @@ window.CampusCollab={
   init(adapter){
     app=adapter;
     const panel=element('div');panel.id='mcPanel';
-    panel.innerHTML='<div class="mc-top"><strong>Collaboration</strong><span id="mcRole" class="mc-role"></span><span id="mcStatus" role="status"></span><span id="mcCount"></span><details id="mcRelaySettings"><summary>Relais</summary><div class="mc-options"><label>Adresse HTTPS du relais<input id="mcRelay" value="'+DEFAULT+'"></label></div></details><button id="mcStart">Partager le projet</button><button id="mcRecover">Reprendre un brouillon local</button><button id="mcResume" class="primary">Se reconnecter</button><button id="mcSuspend">Travailler hors connexion</button><button id="mcResolve" class="primary">Résoudre les conflits</button><button id="mcCopy">Copier l’invitation</button><button id="mcMail">Inviter par mail</button><button id="mcUndo" title="Annuler ma dernière modification">↶ Annuler</button><button id="mcRedo" title="Rétablir ma modification">↷ Rétablir</button><details id="mcExtra"><summary>Options</summary><div class="mc-options"><label id="mcInviteLabel">Invitation<input id="mcInvite" readonly></label><button id="mcFile"></button><span id="mcFileNote"></span><button id="mcIndependent">Exporter une copie indépendante</button><button id="mcExport">Exporter les modifications en attente / conflits</button><button id="mcLeave">Quitter définitivement le partage…</button><small>Les sauvegardes collaboratives et les invitations contiennent une clé d’accès. Gardez-les privées.</small></div></details><span id="mcSaved"></span></div><div id="mcMessage" role="status"></div>';
+    panel.innerHTML=`
+      <div class="mc-top">
+        <div class="mc-context">
+          <strong class="mc-heading">Collaboration</strong>
+          <span id="mcRole" class="mc-role"></span>
+          <span id="mcStatus" role="status"></span>
+          <span id="mcCount" aria-live="polite"></span>
+        </div>
+        <div class="mc-actions">
+          <button id="mcStart" class="primary">Partager le projet</button>
+          <button id="mcRecover">Récupérer mon travail</button>
+          <button id="mcResume" class="primary">Reprendre le travail collectif</button>
+          <button id="mcSuspend">Travailler hors connexion</button>
+          <button id="mcResolve" class="primary">Comparer les modifications</button>
+          <button id="mcCopy">Copier l’invitation</button>
+          <button id="mcMail">Inviter par mail</button>
+          <span id="mcHistory" class="mc-history">
+            <button id="mcUndo" title="Annuler ma dernière modification" aria-label="Annuler ma dernière modification">↶</button>
+            <button id="mcRedo" title="Rétablir ma modification" aria-label="Rétablir ma modification">↷</button>
+          </span>
+          <details id="mcRelaySettings"><summary>Paramètres de connexion</summary><div class="mc-options"><label>Adresse HTTPS du relais<input id="mcRelay" value="${DEFAULT}"></label></div></details>
+          <details id="mcExtra"><summary>Plus d’options</summary><div class="mc-options">
+            <label id="mcInviteLabel">Lien d’invitation<input id="mcInvite" readonly></label>
+            <strong>Sauvegarde</strong>
+            <button id="mcFile"></button>
+            <span id="mcFileNote"></span>
+            <button id="mcIndependent">Enregistrer une copie personnelle</button>
+            <small>La copie personnelle ne sera plus liée au projet partagé. Votre collaboration actuelle reste active.</small>
+            <button id="mcExport">Exporter les modifications non intégrées</button>
+            <strong>Collaboration</strong>
+            <button id="mcLeave">Passer en mode individuel…</button>
+            <small>Les sauvegardes collaboratives et les invitations contiennent une clé d’accès. Gardez-les privées.</small>
+          </div></details>
+        </div>
+      </div>
+      <div class="mc-footer"><span id="mcSaved"></span><span id="mcMessage" role="status"></span></div>`;
     document.querySelector('header').after(panel);
     $('mcStart').onclick=()=>start().catch(e=>notify(e.message));
     $('mcRecover').onclick=recoverDialog;
@@ -325,7 +425,7 @@ window.CampusCollab={
     $('mcIndependent').onclick=()=>download(app.get(),'project-campus-copie.gantt.json');
     $('mcExport').onclick=()=>download({pending,rejected},'campus-modifications.json');
     $('mcResolve').onclick=resolveDialog;
-    $('mcLeave').onclick=async()=>{if(!await campusConfirm('Quitter le partage ?','Le projet affiché restera disponible en mode individuel. Téléchargez une sauvegarde collaborative avant de quitter ; elle seule conserve les modifications en attente et les conflits.','Quitter le partage'))return;download(backup(),'project-campus-session.gantt.json');const q=clone(app.get());await saveFile();reset();app.set(q);};
+    $('mcLeave').onclick=async()=>{if(!await campusConfirm('Passer en mode individuel ?','Le projet affiché restera disponible sur cet appareil. Une sauvegarde collaborative sera téléchargée avant de quitter, pour conserver la possibilité de reprendre le travail collectif et les modifications non intégrées.','Passer en mode individuel'))return;download(backup(),'project-campus-session.gantt.json');const q=clone(app.get());await saveFile();reset();app.set(q);};
     setInterval(saveFile,120000);
     setInterval(()=>{
       if(!active)return;

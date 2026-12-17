@@ -1,4 +1,4 @@
-# Project Campus 1.8.4 expérimental · 17 décembre 2026
+# Project Campus 1.8.5 expérimental · 17 décembre 2026
 
 Extraire et déposer ensemble les fichiers du ZIP dans le dossier publié par GitHub Pages. Garder une copie de la version précédente. Pour la collaboration, conserver ensemble collaboration.js et maia-campus-sync.js. Voir COLLABORATION.md. Le modèle Word V1 se transmet séparément. Préserver les noms et la casse. Les liens app.html?vue=… sont inchangés.
 

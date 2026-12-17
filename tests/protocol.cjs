@@ -34,7 +34,7 @@ function device({local=new Storage(),session=new Storage(),url='https://campus.t
   set innerHTML(v){for(const m of v.matchAll(/<(\w+)[^>]*\bid="([^"]+)"[^>]*>/g)){const x=new El(m[1]);x.id=m[2];const val=m[0].match(/\bvalue="([^"]*)"/);if(val)x.value=val[1];}}
   append(...a){this.children.push(...a)}after(e){bodyChildren.push(e)}
   showModal(){this.open=true;dialogs.push(this)}close(){this.open=false;this.onclose?.()}
-  remove(){}select(){}
+  remove(){}select(){}setAttribute(k,v){this[k]=v;}
   matches(){return false}closest(){return null}
  }
  const body=new El('body');const header=new El('header');
@@ -49,7 +49,7 @@ function device({local=new Storage(),session=new Storage(),url='https://campus.t
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function wait(f,msg){for(let i=0;i<500;i++){if(f())return;await sleep(20)}throw Error('Timeout: '+msg);}
 const synced=x=>wait(()=>x.status()==='Synchronisé','sync: '+x.status());
-function formOf(d){return d.children.find(x=>x.tagName==='article').children[0]}
+function formOf(d){return d.children.find(x=>x.tagName==='article').children.find(x=>x.tagName==='form')}
 const devices=[];
 function make(opts){const d=device(opts);devices.push(d);return d}
 (async()=>{
@@ -68,7 +68,7 @@ function make(opts){const d=device(opts);devices.push(d);return d}
  await h.api.restore(JSON.parse(JSON.stringify(H)));await g.api.restore(JSON.parse(JSON.stringify(G)));
  assert.equal(h.els.get('mcResume').hidden,false);assert.equal(g.els.get('mcResume').hidden,false);
  assert.equal(h.task(2).name,'Hôte hors ligne');assert.equal(g.task(3).name,'Participant hors ligne');
- await g.click('mcResume');await wait(()=>g.status()==='En attente de l’hôte','attente hôte');await h.click('mcResume');await synced(h);await synced(g);
+ await g.click('mcResume');await wait(()=>g.status()==='En attente du responsable','attente hôte');await h.click('mcResume');await synced(h);await synced(g);
  for(const x of [h,g]){assert.equal(x.task(2).name,'Hôte hors ligne');assert.equal(x.task(3).name,'Participant hors ligne');}
  assert.equal(h.els.get('mcInvite').value,invitation);
  console.log('PASS restauration des deux JSON, participant avant hôte, même lien, fusion');
@@ -87,6 +87,31 @@ function make(opts){const d=device(opts);devices.push(d);return d}
  await g.click('mcSuspend');g.edit(3,'name','Autre proposition');h.edit(3,'name','Autre collectif');await g.click('mcResume');await wait(()=>g.backup().session.rejected.length===1,'conflit 2');
  g.click('mcResolve');dialog=g.dialogs.at(-1);form=formOf(dialog);form.choices={choice0:'shared'};form.onsubmit({preventDefault(){}});await synced(g);assert.equal(g.task(3).name,'Autre collectif');
  console.log('PASS résolution en faveur de la valeur partagée');
+ // Troisième choix : la valeur d'origine est une nouvelle modification validée par le responsable.
+ const initialName=g.task(3).name;
+ await g.click('mcSuspend');g.edit(3,'name','Proposition pour retour');h.edit(3,'name','Collectif pour retour');await g.click('mcResume');await wait(()=>g.backup().session.rejected.length===1,'conflit retour initial');
+ g.click('mcResolve');dialog=g.dialogs.at(-1);form=formOf(dialog);
+ form.choices={choice0:'initial'};form.onsubmit({preventDefault(){}});await synced(g);await wait(()=>h.task(3).name===initialName,'retour initial partagé');assert.equal(g.task(3).name,initialName);
+ console.log('PASS retour à la valeur initiale, partagé avec le responsable');
+ // Quatrième choix : une durée personnalisée doit conserver son type numérique et respecter les limites.
+ await g.click('mcSuspend');g.edit(3,'duration',4);h.edit(3,'duration',5);await g.click('mcResume');await wait(()=>g.backup().session.rejected.length===1,'conflit compromis');
+ g.click('mcResolve');dialog=g.dialogs.at(-1);form=formOf(dialog);
+ form.choices={choice0:'custom',custom0:'-1'};form.onsubmit({preventDefault(){}});assert.equal(g.backup().session.rejected.length,1);assert.equal(h.task(3).duration,5);
+ form.choices={choice0:'custom',custom0:'3.5'};form.onsubmit({preventDefault(){}});assert.equal(g.backup().session.rejected.length,1);assert.equal(h.task(3).duration,5);
+ form.choices={choice0:'custom',custom0:'6'};form.onsubmit({preventDefault(){}});await synced(g);await wait(()=>h.task(3).duration===6,'compromis partagé');assert.equal(g.task(3).duration,6);assert.equal(typeof g.task(3).duration,'number');
+ console.log('PASS compromis numérique, valeurs invalides refusées');
+ // Le texte libre est également possible.
+ await g.click('mcSuspend');g.edit(3,'name','Texte A');h.edit(3,'name','Texte B');await g.click('mcResume');await wait(()=>g.backup().session.rejected.length===1,'conflit texte');
+ g.click('mcResolve');dialog=g.dialogs.at(-1);form=formOf(dialog);
+ form.choices={choice0:'custom',custom0:'Texte de compromis'};form.onsubmit({preventDefault(){}});await synced(g);await wait(()=>h.task(3).name==='Texte de compromis','compromis texte partagé');
+ console.log('PASS compromis texte');
+ const durationBeforeDate=g.task(3).duration;
+ await g.click('mcSuspend');g.edit(3,'start','2026-12-19');h.edit(3,'start','2026-12-20');await g.click('mcResume');await wait(()=>g.backup().session.rejected.length===1,'conflit date');
+ g.click('mcResolve');dialog=g.dialogs.at(-1);form=formOf(dialog);
+ form.choices={choice0:'custom',custom0:'2026-02-31'};form.onsubmit({preventDefault(){}});assert.equal(g.backup().session.rejected.length,1);
+ form.choices={choice0:'custom',custom0:'2026-12-21'};form.onsubmit({preventDefault(){}});await synced(g);await wait(()=>h.task(3).start==='2026-12-21','compromis date partagé');
+ assert.equal(h.task(3).duration,durationBeforeDate);assert.equal(g.task(3).duration,durationBeforeDate);
+ console.log('PASS compromis date, date invalide refusée, autre champ préservé');
  // Le choix ne doit pas écraser une valeur changée pendant la consultation du conflit.
  await g.click('mcSuspend');g.edit(3,'name','Proposition différée');h.edit(3,'name','Collectif C');await g.click('mcResume');await wait(()=>g.backup().session.rejected.length===1,'conflit 3');
  g.click('mcResolve');dialog=g.dialogs.at(-1);form=formOf(dialog);

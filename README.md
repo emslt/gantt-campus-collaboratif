@@ -1,4 +1,4 @@
-# Project Campus 1.8.5 expérimental · 17 décembre 2026
+# Project Campus 1.8.6 expérimental · 17 décembre 2026
 
 Extraire et déposer ensemble les fichiers du ZIP dans le dossier publié par GitHub Pages. Garder une copie de la version précédente. Pour la collaboration, conserver ensemble collaboration.js et maia-campus-sync.js. Voir COLLABORATION.md. Le modèle Word V1 se transmet séparément. Préserver les noms et la casse. Les liens app.html?vue=… sont inchangés.
 
@@ -19,3 +19,6 @@ Les sept versions partagent un brouillon par origine et profil de navigateur. Le
 ## Vérification après déploiement
 
 Ouvrir l’accueil, tester Charte seule, puis la version complète (Tableau de bord). Charger une copie du JSON, importer un document de test, vérifier Word, PDF et reprise JSON. Si une anomalie apparaît, rétablir les fichiers antérieurs ensemble et rouvrir le JSON initial.
+
+## Prise en main et sauvegardes (1.8.6)
+Consulter guide.html. Le dernier travail ouvert depuis cette version est repris automatiquement dans le même profil de navigateur, en mode hors connexion pour un projet collectif. Un ancien brouillon 1.8.5 sans lien d'invitation ni pointeur de reprise reste accessible avec Récupérer mon travail. Les fichiers JSON collaboratifs conservent leur format. Les sauvegardes dans le navigateur et dans un fichier choisi restent distinctes. Les conditions de confidentialité ont été actualisées.

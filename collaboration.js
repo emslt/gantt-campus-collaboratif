@@ -1,12 +1,14 @@
-/* Project Campus 1.8.5 — transport compatible Maia Relay 0.4. */
+/* Project Campus 1.8.6 — transport compatible Maia Relay 0.4. */
 (function(){
 'use strict';
 const $=id=>document.getElementById(id), E=new TextEncoder(), D=new TextDecoder();
 const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join(''),bytes=s=>Uint8Array.from(s.match(/../g),x=>parseInt(x,16)),clone=x=>JSON.parse(JSON.stringify(x));
 const S=CampusSync, DEFAULT='https://maia-relay.onrender.com', PREFIX='campus18:';
+const LAST=PREFIX+'last:'+location.pathname;
+let startup=Promise.resolve(),fileWrite=Promise.resolve();
 let active=false,suspended=false,host=false,ready=false,joined=false,initialized=false,applying=false,busy=false;
 let ws,key,room,secret,actor,relay,app,base,view,hostId=null,rev=0,pending=[],rejected=[],undo=[],redo=[],seen=new Map();
-let epoch=0,timer,queue=Promise.resolve(),seq=0,acks=new Map(),lastHost=0,lastProposal=0,handle=null,saving=false,needsRefresh=false,saveError='',networkError='',lastSaved=0;
+let epoch=0,timer,queue=Promise.resolve(),seq=0,acks=new Map(),lastHost=0,lastProposal=0,handle=null,needsRefresh=false,saveError='',networkError='',lastSaved=0;
 function notify(s){networkError=s;ui();}
 const roleName=isHost=>isHost?'Responsable du projet':'Collaborateur';
 const countLabel=(n,singular,plural)=>n+' '+(n===1?singular:plural);
@@ -17,7 +19,9 @@ function ui(){
   $('mcRole').textContent=active?roleName(host):'';
   $('mcCount').textContent=active?[pending.length?countLabel(pending.length,'modification en attente','modifications en attente'):'',rejected.length?countLabel(rejected.length,'conflit à résoudre','conflits à résoudre'):''].filter(Boolean).join(' · '):'';
   $('mcMessage').textContent=[saveError,networkError].filter(Boolean).join(' · ');
-  $('mcSaved').textContent=active?(saveError?'Sauvegarde locale : erreur':lastSaved?'Enregistré sur cet appareil à '+new Date(lastSaved).toLocaleTimeString('fr-FR'):'Sauvegarde sur cet appareil'):'';
+  const draft=active?{savedAt:lastSaved,error:saveError}:app.draftStatus?.()||{};
+  $('mcSaved').textContent=draft.error?'Sauvegarde locale indisponible':draft.savedAt?'Enregistré sur cet appareil à '+new Date(draft.savedAt).toLocaleTimeString('fr-FR'):'';
+  $('mcSaved').className=draft.error?'mc-save-error':'mc-save-ok';
   $('mcUndo').disabled=!active||!undo.length||!!pending.length;
   $('mcRedo').disabled=!active||!redo.length||!!pending.length;
   for(const id of ['mcStart','mcRelaySettings'])$(id).hidden=active;
@@ -34,10 +38,49 @@ function ui(){
 }
 function session(){return {secret,relay,actor,host,base,rev,pending,rejected,seen:[...seen],hostId,initialized,undo,redo,suspended,savedAt:lastSaved};}
 function backup(){return active?{format:'campus-collab-1',project:clone(app.get()),session:clone(session())}:clone(app.get());}
+function workState(r){
+  return {base:r.base,pending:r.pending||[],rejected:r.rejected||[],undo:r.undo||[],redo:r.redo||[],initialized:r.initialized??true};
+}
+function sessionKey(){return PREFIX+room+':'+actor;}
+function remember(value){
+  // La préférence de l’onglet prévaut sur celle de l’appareil.
+  // Une session explicitement ouverte devient le dernier travail, pas une simple réception réseau.
+  try{sessionStorage.setItem(LAST,value);}catch{}
+  try{localStorage.setItem(LAST,value);}catch{}
+}
+function lastWork(){
+  try{return sessionStorage.getItem(LAST)??localStorage.getItem(LAST);}catch{return null;}
+}
 function persist(){
-  if(!active)return;
-  try{lastSaved=Date.now();localStorage.setItem(PREFIX+room+':'+actor,JSON.stringify(session()));saveError='';}
-  catch(e){saveError='Brouillon local non enregistré. Utilisez Enregistrer JSON.';}
+  if(!active)return true;
+  try{
+    let previous=null;
+    try{previous=JSON.parse(localStorage.getItem(sessionKey())||'null');}catch{}
+    const current=session();
+    // Une simple suspension ou un rafraîchissement ne rajeunit pas le travail.
+    if(!previous||!S.eq(workState(previous),workState(current)))lastSaved=Date.now();
+    else lastSaved=previous.savedAt||lastSaved||Date.now();
+    localStorage.setItem(sessionKey(),JSON.stringify(session()));saveError='';return true;
+  }catch(e){saveError='Sauvegarde locale impossible. Téléchargez une sauvegarde JSON.';return false;}
+}
+function readCachedWork(){
+  const ref=lastWork();
+  if(!ref||ref==='individual'||!ref.startsWith(PREFIX))return null;
+  try{const r=JSON.parse(localStorage.getItem(ref)||'null');if(!r)throw Error('absent');return validSession(r);}catch{throw Error('Le dernier travail enregistré n’a pas pu être récupéré. Ouvrez votre sauvegarde JSON.');}
+}
+function captureAndPersist(){
+  if(!active)return app.saveDraft?.()!==false;
+  capture(app.get());
+  const ok=persist();ui();return ok;
+}
+async function flush(){
+  const localOK=captureAndPersist();
+  const fileOK=await saveFile();
+  return {localOK,fileOK};
+}
+async function pauseAndFlush(){
+  if(active){suspended=true;stopSocket();}
+  return flush();
 }
 function check(q){const v=app.validate(clone(q));app.schedule(v);return v;}
 function editing(){
@@ -174,12 +217,12 @@ function recoverDialog(){
   for(const r of localSessions()){
     const item=element('article',undefined,'mc-conflict-card');
     item.append(element('h3',r.base.name+' — '+roleName(r.host)),element('p',(r.savedAt?new Date(r.savedAt).toLocaleString('fr-FR'):'Date inconnue')+' · '+(r.pending?.length||0)+' en attente · '+(r.rejected?.length||0)+' conflit(s)'));
-    const b=element('button','Récupérer ce travail','primary');b.onclick=async()=>{d.close();try{await start(r.secret,r);}catch(e){notify(e.message);}};item.append(b);d.append(item);
+    const b=element('button','Récupérer ce travail','primary');b.onclick=async()=>{d.close();try{if(await campusConfirm('Récupérer ce travail ?','Le projet affiché sera remplacé par le travail sélectionné. Téléchargez d’abord un JSON si vous souhaitez le conserver.','Récupérer'))await start(r.secret,r);}catch(e){notify(e.message);}};item.append(b);d.append(item);
   }
   const close=element('button','Annuler');close.onclick=()=>d.close();d.append(close);d.onclose=()=>d.remove();document.body.append(d);d.showModal();
 }
 function reset(){
-  persist();epoch++;stopSocket();active=suspended=host=initialized=false;handle=null;
+  persist();epoch++;stopSocket();active=suspended=host=initialized=false;handle=null;remember('individual');
   pending=[];rejected=[];undo=[];redo=[];seen=new Map();rev=0;hostId=null;view=base=null;needsRefresh=false;lastHost=lastSaved=0;networkError=saveError='';
   const u=new URL(location.href);u.hash='';u.searchParams.delete('relay');history.replaceState(null,'',u);ui();
 }
@@ -199,17 +242,14 @@ async function start(invite,restore,auto=false){
     actor=restore?.actor||sessionStorage.getItem('campus18actor:'+room)||crypto.randomUUID();
     let cached=null;
     try{const c=JSON.parse(localStorage.getItem(PREFIX+room+':'+actor)||'null');if(c&&c.secret===secret&&c.actor===actor)cached=validSession(c);}catch{}
-    let saved=restore?validSession(restore):cached;
-    if(restore&&cached&&cached.host===restore.host&&((cached.savedAt||0)>(restore.savedAt||0))&&!S.eq(cached,restore)){
-      if(await campusConfirm('Brouillon plus récent disponible','Ce navigateur contient une sauvegarde plus récente de cette même session. Voulez-vous la récupérer plutôt que la version du fichier ?','Récupérer le brouillon'))saved=cached;
-    }
+    const saved=restore?validSession(restore):cached;
     host=saved?saved.host:!invite;initialized=saved?(saved.initialized??true):host;
     base=check(saved?saved.base:app.get());
     if(host&&E.encode(JSON.stringify(base)).length>150000)throw Error('Projet trop volumineux pour la collaboration (limite 150 ko).');
-    rev=saved?.rev||0;hostId=saved?.hostId||null;
+    rev=saved?.rev||0;hostId=saved?.hostId||null;lastSaved=saved?.savedAt||0;
     pending=clone(saved?.pending||[]);rejected=clone(saved?.rejected||[]);undo=clone(saved?.undo||[]);redo=clone(saved?.redo||[]);seen=new Map(saved?.seen||[]);
     sessionStorage.setItem('campus18actor:'+room,actor);
-    suspended=!!saved;active=true;view=clone(base);
+    suspended=!!saved;active=true;view=clone(base);remember(sessionKey());
     // L’ouverture d’une sauvegarde ne rejoint jamais automatiquement la session.
     history.replaceState(null,'',linkFor());$('mcInvite').value=linkFor().href;
     rebuild(true);
@@ -220,7 +260,7 @@ function capture(q){
   if(!active||applying)return;
   const changes=S.diff(view,q);if(!changes.length)return;
   if(!host&&!initialized){queueMicrotask(()=>show(view,true));notify('Attendez la première synchronisation.');return;}
-  pending.push({id:crypto.randomUUID(),actor,changes,kind:'normal'});view=clone(q);persist();ui();queueMicrotask(drain);
+  pending.push({id:crypto.randomUUID(),actor,changes,kind:'normal'});view=clone(q);remember(sessionKey());persist();ui();queueMicrotask(drain);
 }
 function historyTx(kind){
   if(!active||pending.length)return;
@@ -229,11 +269,14 @@ function historyTx(kind){
   try{const q=S.apply(view,changes,check);pending.push({id:crypto.randomUUID(),actor,changes,kind,original:t});show(q,true);persist();ui();drain();}
   catch(e){notify('Annulation impossible : '+e.message);}
 }
-async function saveFile(){
-  if(!handle||saving)return;saving=true;
-  try{const file=handle,w=await file.createWritable();await w.write(JSON.stringify(backup(),null,2));await w.close();$('mcFileNote').textContent='Fichier enregistré à '+new Date().toLocaleTimeString('fr-FR');}
-  catch(e){$('mcFileNote').textContent='Fichier non enregistré : '+e.message;}
-  finally{saving=false;}
+function saveFile(){
+  if(!handle)return Promise.resolve(null);
+  const target=handle,sessionEpoch=epoch,data=JSON.stringify(backup(),null,2);
+  fileWrite=fileWrite.catch(()=>{}).then(async()=>{
+    try{const w=await target.createWritable();await w.write(data);await w.close();if(epoch===sessionEpoch&&handle===target)$('mcFileNote').textContent='Fichier enregistré à '+new Date().toLocaleTimeString('fr-FR');return true;}
+    catch(e){if(epoch===sessionEpoch&&handle===target){$('mcFileNote').textContent='Fichier non enregistré : '+e.message;notify('Sauvegarde dans le fichier impossible. Le brouillon local est distinct.');}return false;}
+  });
+  return fileWrite;
 }
 function download(data,name){
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
@@ -366,14 +409,67 @@ function resolveDialog(){
   }
   const close=element('button','Décider plus tard');close.onclick=()=>d.close();d.append(close);d.onclose=()=>d.remove();document.body.append(d);d.showModal();
 }
-async function replaceAllowed(){
+function sameSession(a,b){return a&&b&&a.secret===b.secret&&a.actor===b.actor&&a.host===b.host;}
+function snapshotSummary(r){
+  return [r.base.name,r.savedAt?new Date(r.savedAt).toLocaleString('fr-FR'):'Date inconnue',countLabel(r.pending?.length||0,'modification en attente','modifications en attente'),countLabel(r.rejected?.length||0,'conflit','conflits')].join(' · ');
+}
+function chooseRecovery(cached,file){
+  return new Promise(resolve=>{
+    const d=element('dialog',undefined,'mc-dialog mc-recovery');
+    d.append(element('h2','Quelle version du projet ouvrir ?'),element('p','Le fichier sélectionné et le travail enregistré sur cet appareil ne contiennent pas le même état. Choisissez lequel reprendre. Les modifications ne sont pas fusionnées par cette action.'));
+    let result=null;
+    for(const [title,r,recommended] of [['Travail enregistré sur cet appareil',cached,(cached.savedAt||0)>(file.savedAt||0)||cached.rev>file.rev],['Fichier sélectionné',file,false]]){
+      const section=element('div',undefined,'mc-recovery-card');section.append(element('strong',title),element('p',snapshotSummary(r)));
+      if(recommended)section.append(element('small','Plus récent selon la date ou la révision connue. Vérifiez le contenu avant de remplacer.'));
+      const b=element('button',r===cached?'Reprendre mon travail local':'Ouvrir le fichier',recommended?'primary':'');
+      b.onclick=()=>{result=r;d.close();};section.append(b);d.append(section);
+    }
+    d.append(element('p','Si vous changez de projet, pensez à télécharger une sauvegarde de celui qui est affiché avant de continuer.'));
+    const cancel=element('button','Annuler');cancel.onclick=()=>d.close();d.append(cancel);
+    d.onclose=()=>{d.remove();resolve(result);};document.body.append(d);d.showModal();
+  });
+}
+async function leaveCurrent(){
   if(!active)return true;
-  if(!await campusConfirm('Ouvrir un autre fichier ?','Votre session actuelle sera conservée dans ce navigateur. Enregistrez-la en JSON avant de changer de projet, surtout si des modifications sont en attente.','Ouvrir le fichier'))return false;
-  await saveFile();reset();return true;
+  const result=await pauseAndFlush();
+  if(!result.localOK&&result.fileOK!==true){
+    notify('Sauvegarde impossible. Téléchargez un JSON avant de changer de projet.');return false;
+  }
+  reset();return true;
+}
+async function replaceAllowed(title='Ouvrir un autre projet ?'){
+  await startup;
+  const message=active?'Le travail collectif actuel sera conservé sur cet appareil. Pour disposer d’une copie sur un autre navigateur, téléchargez d’abord un JSON.':'Le projet affiché sera remplacé. Téléchargez d’abord une sauvegarde JSON si vous souhaitez le conserver.';
+  if(!await campusConfirm(title,message,'Continuer'))return false;
+  if(active&&!await leaveCurrent())return false;
+  remember('individual');return true;
+}
+async function restore(data){
+  await startup;
+  const r=validSession(data.session);check(data.project);
+  if(active)captureAndPersist();
+  const cached=localSessions().find(c=>sameSession(c,r));
+  let chosen=r;
+  if(cached){
+    // Date, suspension et simple historique des accusés réseau ne sont pas des changements de projet.
+    if(S.eq(workState(cached),workState(r))){
+      chosen=cached.rev>=r.rev?cached:r;
+      if(active&&sameSession(session(),chosen)&&S.eq(workState(session()),workState(chosen))){notify('Ce travail est déjà ouvert.');return true;}
+    }else{
+      chosen=await chooseRecovery(cached,r);
+      if(!chosen)return false;
+      // La fenêtre ci-dessus est déjà la confirmation de remplacement.
+      if(active&&!await leaveCurrent())return false;
+      await start(chosen.secret,chosen);return true;
+    }
+  }
+  if(active||!cached){
+    if(!await replaceAllowed('Ouvrir la sauvegarde collaborative ?'))return false;
+  }else if(!await campusConfirm('Reprendre le projet enregistré ?','Le projet affiché sera remplacé par le travail de cette sauvegarde.','Reprendre'))return false;
+  await start(chosen.secret,chosen);return true;
 }
 window.CampusCollab={
-  backup,active:()=>active,inviteTeam,capture,undo:()=>historyTx('undo'),redo:()=>historyTx('redo'),replaceAllowed,
-  restore:async data=>{const r=validSession(data.session);check(data.project);if(!await replaceAllowed())return;await start(r.secret,r);},
+  backup,active:()=>active,inviteTeam,capture,undo:()=>historyTx('undo'),redo:()=>historyTx('redo'),replaceAllowed,restore,flush,pauseAndFlush,refresh:()=>{if(app)ui();},ready:()=>startup,
   init(adapter){
     app=adapter;
     const panel=element('div');panel.id='mcPanel';
@@ -412,11 +508,12 @@ window.CampusCollab={
           </div></details>
         </div>
       </div>
-      <div class="mc-footer"><span id="mcSaved"></span><span id="mcMessage" role="status"></span></div>`;
+      <div class="mc-footer"><span id="mcSaved"></span><span id="mcMessage" role="status"></span><button type="button" class="mc-privacy-link" id="mcPrivacy" title="Comprendre la conservation de vos données"><span aria-hidden="true">✓</span> Vos données restent sous votre contrôle</button><a class="mc-help-link" href="guide.html" target="_blank" rel="noopener">Guide utilisateur</a></div>`;
     document.querySelector('header').after(panel);
-    $('mcStart').onclick=()=>start().catch(e=>notify(e.message));
+    $('mcStart').onclick=()=>startup.then(()=>start()).catch(e=>notify(e.message));
     $('mcRecover').onclick=recoverDialog;
-    $('mcSuspend').onclick=()=>{suspended=true;stopSocket();persist();ui();void saveFile();};
+    $('mcPrivacy').onclick=()=>app.openPrivacy?.();
+    $('mcSuspend').onclick=async()=>{networkError='';const result=await pauseAndFlush();if(result.localOK)notify(result.fileOK===false?'Travail local conservé, mais fichier automatique non enregistré. Téléchargez une sauvegarde JSON.':'Travail conservé sur cet appareil. Pour changer de navigateur, téléchargez une sauvegarde JSON.');ui();};
     $('mcResume').onclick=()=>{suspended=false;networkError='';persist();if(host)drain();connect();ui();};
     $('mcCopy').onclick=()=>navigator.clipboard.writeText($('mcInvite').value).then(()=>notify('Invitation copiée.')).catch(()=>{ $('mcExtra').open=true;$('mcInvite').select();});
     $('mcMail').onclick=()=>inviteTeam();
@@ -425,7 +522,10 @@ window.CampusCollab={
     $('mcIndependent').onclick=()=>download(app.get(),'project-campus-copie.gantt.json');
     $('mcExport').onclick=()=>download({pending,rejected},'campus-modifications.json');
     $('mcResolve').onclick=resolveDialog;
-    $('mcLeave').onclick=async()=>{if(!await campusConfirm('Passer en mode individuel ?','Le projet affiché restera disponible sur cet appareil. Une sauvegarde collaborative sera téléchargée avant de quitter, pour conserver la possibilité de reprendre le travail collectif et les modifications non intégrées.','Passer en mode individuel'))return;download(backup(),'project-campus-session.gantt.json');const q=clone(app.get());await saveFile();reset();app.set(q);};
+    $('mcLeave').onclick=async()=>{
+      if(!await campusConfirm('Passer en mode individuel ?','Le travail collectif sera conservé dans ce navigateur. Vous retrouverez une copie personnelle du projet affiché. Pour reprendre le collectif depuis un autre navigateur, téléchargez une sauvegarde JSON avant de quitter.','Passer en mode individuel'))return;
+      const q=clone(app.get());if(!await leaveCurrent())return;app.set(q);
+    };
     setInterval(saveFile,120000);
     setInterval(()=>{
       if(!active)return;
@@ -435,20 +535,27 @@ window.CampusCollab={
       drain();
     },5000);
     document.addEventListener('focusout',()=>setTimeout(()=>{if(active&&needsRefresh&&!editing())rebuild();},0));
-    window.addEventListener('pagehide',persist);
+    window.addEventListener('pagehide',()=>{captureAndPersist();});
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){captureAndPersist();void saveFile();}});
     ui();
     const invite=new URLSearchParams(location.hash.slice(1)).get('maia');
-    if(invite){
-      $('mcRelay').value=new URLSearchParams(location.search).get('relay')||DEFAULT;
-      // Sur rechargement du même onglet, retrouver son rôle et son brouillon.
-      (async()=>{
+    startup=(async()=>{
+      if(invite){
+        $('mcRelay').value=new URLSearchParams(location.search).get('relay')||DEFAULT;
         const material=await crypto.subtle.importKey('raw',bytes(invite),'HKDF',false,['deriveBits']);
         const r=hex(await crypto.subtle.deriveBits({name:'HKDF',hash:'SHA-256',salt:E.encode('maia-campus-v1'),info:E.encode('room')},material,256));
         const a=sessionStorage.getItem('campus18actor:'+r);
         if(a&&localStorage.getItem(PREFIX+r+':'+a)){await start(invite);return;}
         if(await campusConfirm('Rejoindre le projet partagé ?','Le projet affiché peut être remplacé. Annulez pour ouvrir une sauvegarde collaborative ou conserver votre travail.','Rejoindre'))await start(invite);
-      })().catch(e=>notify(e.message));
-    }
+        else {const u=new URL(location.href);u.hash='';u.searchParams.delete('relay');history.replaceState(null,'',u);}
+      }else{
+        const saved=readCachedWork();
+        if(saved)await start(saved.secret,saved,true);
+        else remember('individual');
+      }
+    })().catch(e=>notify('Reprise impossible : '+e.message));
+    return startup;
+
   }
 };
 })();

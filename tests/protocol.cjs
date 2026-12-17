@@ -124,7 +124,40 @@ function make(opts){const d=device(opts);devices.push(d);return d}
  console.log('PASS annulation individuelle et rétablissement');
  const G2=g.backup();const local=g.local,session=g.session,url=g.location.href;g.stop();g=make({local,session,url});await wait(()=>!g.els.get('mcResume').hidden,'rechargement brouillon');assert.equal(g.backup().session.actor,G2.session.actor);await g.click('mcResume');await synced(g);
  console.log('PASS rechargement du navigateur : rôle, brouillon et reprise');
+ // Aucune fausse alerte de brouillon plus récent si l'état de travail est identique.
+ const unchanged=g.backup();const unchangedDate=unchanged.session.savedAt;
+ await sleep(20);await g.click('mcSuspend');
+ assert.equal(g.backup().session.savedAt,unchangedDate);
+ const oldMetadata=clone(unchanged);oldMetadata.session.savedAt-=10000;
+ const dialogCount=g.dialogs.length;
+ await g.api.restore(oldMetadata);
+ assert.equal(g.dialogs.length,dialogCount);
+ assert.equal(g.backup().session.actor,unchanged.session.actor);
+ console.log('PASS aucune fausse différence de date ou de suspension');
+ // Fermer entièrement le navigateur puis ouvrir l'URL de l'app sans invitation ni JSON.
+ g.edit(5,'name','Dernier travail local');const retained=g.backup(),local2=g.local;
+ g.stop();g=make({local:local2,session:new Storage(),url:'https://campus.test/app.html?vue=reunions'});
+ await wait(()=>g.api.active(),'reprise automatique du dernier travail');
+ assert.equal(g.els.get('mcResume').hidden,false);assert.equal(g.task(5).name,'Dernier travail local');
+ assert.equal(g.backup().session.actor,retained.session.actor);assert.equal(g.backup().session.pending.length,retained.session.pending.length);
+ console.log('PASS retour sans fichier ni invitation, modifications hors connexion conservées');
+ // Un véritable écart propose un choix explicite plutôt qu'une préférence silencieuse.
+ const recovery=g.api.restore(unchanged);
+ await wait(()=>g.dialogs.at(-1)?.children?.[0]?.textContent==='Quelle version du projet ouvrir ?','comparaison réelle');
+ const recoveryDialog=g.dialogs.at(-1);
+ const localChoice=recoveryDialog.children.find(el=>el.className==='mc-recovery-card').children.find(el=>el.tagName==='button');
+ localChoice.onclick();await recovery;
+ await wait(()=>g.api.active(),'reprise choix local');
+ assert.equal(g.task(5).name,'Dernier travail local');
+ await g.click('mcResume');await synced(g);await wait(()=>h.task(5).name==='Dernier travail local','dernier travail synchronisé');
+ console.log('PASS comparaison d’un vrai écart, récupération locale, convergence');
+ // La décision de passer en individuel ne doit pas rouvrir la session automatiquement.
+ await g.click('mcLeave');assert.equal(g.api.active(),false);
+ const local3=g.local;g.stop();g=make({local:local3,session:new Storage(),url:'https://campus.test/app.html?vue=reunions'});
+ await g.api.ready();assert.equal(g.api.active(),false);
+ console.log('PASS sortie explicite en mode individuel, pas de réouverture automatique');
+
  // Exporter une copie ne quitte pas la session (vérification de la sauvegarde, sans Blob URL dans le mock).
- assert(g.api.active());
+ assert.equal(g.api.active(),false);
  console.log('TOUS LES TESTS DU PROTOCOLE RÉUSSIS');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{devices.forEach(x=>x.stop());[...sockets].forEach(w=>w.close());});
